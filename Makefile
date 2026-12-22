@@ -18,7 +18,8 @@
 #
 # ROLLBACK (requires RPI=ip):
 #   make rollback-list RPI=ip               - List installed versions on RPi
-#   make rollback RPI=ip TO=X.Y.Z           - Switch to specific version
+#   make rollback RPI=ip TO=X.Y.Z           - Requires one matching binary
+#   For multiple matches use the exact path in doc/INSTALLATION.md.
 #
 # LOCAL INSTALL (on Raspberry Pi):
 #   make install                            - Install to /usr/bin with systemd service
