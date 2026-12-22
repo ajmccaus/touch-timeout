@@ -175,9 +175,32 @@ sudo journalctl -u touch-timeout.service -f
 ```
 
 **Test touch responsiveness:**
-1. Wait for timeout (screen should dim, then turn off)
-2. Touch screen (should restore brightness immediately)
-3. Check logs for state transitions
+1. With the defaults, tap an inactive part of the screen and wait 30 seconds for dimming.
+2. Tap again while dimmed. Check that full brightness returns immediately.
+3. Leave the panel untouched for five minutes after the last tap. Tap once while off and check that it wakes.
+4. Check that repeated touches reset the idle timer. Use `-v` for transition logs.
+
+**Optional HTTP wake**
+
+Run `curl -i -X POST http://127.0.0.1:8765/wake` on the host or in a container
+using host networking. The listener binds only to IPv4 loopback.
+Check `journalctl -u http-wake` for diagnostics.
+
+| POST result | Meaning |
+| --- | --- |
+| 200 | pkill signalled a matching process. Verify brightness separately. |
+| 404 | The requested path differs from /wake. |
+| 503 | pkill returned 1 without diagnostic text. No process was signalled. |
+| 500 | pkill could not run, reported a diagnostic on exit 1, or returned another error. |
+
+The HTTP service uses a dynamic user with CAP_KILL to signal the root daemon.
+Check `systemctl is-active touch-timeout http-wake` after deployment. Older
+systemd versions may ignore unsupported sandbox settings.
+
+On a device error the daemon attempts to restore brightness and exits with
+failure. The supplied unit retries after five seconds. Use the Linux FIFO
+test in [the architecture guide](ARCHITECTURE.md#test-infrastructure) to
+simulate a disconnect without unplugging a live panel.
 
 ---
 

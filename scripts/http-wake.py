@@ -2,7 +2,11 @@
 """
 http-wake.py - HTTP endpoint for waking touch-timeout display
 
-Listens on 127.0.0.1:8765/wake and sends SIGUSR1 to touch-timeout daemon.
+POST http://127.0.0.1:8765/wake sends SIGUSR1 via pkill.
+Loopback only. Containers need access to the host network namespace.
+200 means a signal was sent. Other POST paths return 404.
+503 means pkill exited 1 without diagnostic text. Execution errors and
+other command failures return 500. Details go to stderr (systemd journal).
 Enables containerized services and external systems to wake the display.
 
 Install:  sudo scripts/install-http-wake.sh

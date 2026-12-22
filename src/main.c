@@ -10,8 +10,8 @@
  *   - Zero writes when idle: Caches brightness to avoid redundant sysfs writes
  *   - No dynamic allocation: Fixed buffers with compile-time bounds checking
  *   - Monotonic time only: CLOCK_MONOTONIC for wraparound-safe timeouts
- *   - No lost signals: SIGTERM/SIGINT/SIGUSR1 blocked outside ppoll(), so
- *     signals are only delivered while waiting and always interrupt the wait
+ *   - Block SIGTERM/SIGINT/SIGUSR1 between waits. ppoll() temporarily
+ *     restores the previous mask. Check the wake flag after each return.
  *
  * EVENT LOOP DESIGN:
  *   1. ppoll() blocks on /dev/input/eventX with timeout from state_get_timeout_sec()
@@ -19,6 +19,8 @@
  *   3. On timeout: state_timeout() → set_brightness() if changed
  *   4. On SIGUSR1: state_touch() to wake display (external integration)
  *   5. On SIGTERM/SIGINT: g_running=false → cleanup → exit
+ *   6. On POLLERR/POLLHUP/POLLNVAL or fatal wait error: restore brightness,
+ *      exit with failure so systemd can restart and rediscover devices.
  *
  * MODULE INTERFACE:
  *   Calls state.c API - pure functions where caller provides timestamps.
@@ -29,8 +31,9 @@
  *   CLI options (-l, -i) override auto-detection.
  *
  * TESTING:
- *   Unit tests: tests/test_state.c (tests state machine only)
- *   Integration tests: scripts/test-integration.sh (device deployment validation)
+ *   Unit tests: tests/test_state.c (state machine and daemon helpers)
+ *   Linux regression tests: tests/test_integration.py (FIFO hangup and HTTP errors)
+ *   Device tests: scripts/test-integration.sh (device deployment validation)
  *   This file is included by test_state.c with UNIT_TEST guard to test static functions
  *
  * DEPENDENCIES:
@@ -99,7 +102,7 @@ static inline int sd_notify(int unset_environment, const char *state) {
 #define MIN_DIM_BRIGHTNESS   10
 #define MIN_DIM_TIMEOUT_SEC  1
 
-/* Ensure timeout fits in poll() int parameter */
+/* Retain the conservative bound for millisecond conversion */
 _Static_assert(MAX_TIMEOUT_SEC <= INT_MAX / 1000,
                "MAX_TIMEOUT_SEC too large for poll() timeout");
 
@@ -516,9 +519,8 @@ static void handle_signal(int sig) {
 /*
  * Register signal handlers for graceful shutdown and external wake.
  *
- * Blocks SIGTERM/SIGINT/SIGUSR1 outside of ppoll(): signals are only
- * delivered while the event loop waits, so every signal interrupts
- * ppoll() with EINTR and none can be lost between poll cycles.
+ * Block SIGTERM/SIGINT/SIGUSR1 outside ppoll() so a signal arriving
+ * during event processing can remain pending until the next wait.
  * The pre-block mask is written to poll_mask for use with ppoll().
  *
  * Returns 0 on success, -1 on failure.

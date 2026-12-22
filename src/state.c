@@ -33,7 +33,7 @@
 
 #include <limits.h>
 
-/* Verify timeout values can be safely converted to int for poll() */
+/* Keep timeout values within the signed integer range */
 _Static_assert(UINT32_MAX <= (unsigned long)INT_MAX * 2 + 1,
                "uint32_t range exceeds expected bounds");
 

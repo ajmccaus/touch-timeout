@@ -33,20 +33,23 @@ Security hardening and event-loop modernization (from public-repo security revie
 
 - **Lost SIGUSR1 wake race**: Signals arriving while the event loop was
   processing (not blocked in poll) were deferred until the next timeout.
-  Now SIGTERM/SIGINT/SIGUSR1 are blocked outside the wait and delivered
-  atomically via `ppoll()`, so external wakes are never delayed.
+  The loop now switches signal masks atomically with `ppoll()` and checks
+  the wake flag after every return.
+- **Input disconnect**: On hangup, invalid descriptor or device error, attempt
+  to restore brightness and exit with failure so systemd can retry.
+- **Regression tests**: Added Linux FIFO disconnect and HTTP error checks.
 
 ### Changed
 
 - **http-wake.py**: Generic client-facing error responses (no internal
-  details leaked); real errors and wake requests logged to the journal;
-  distinct 503 response when the touch-timeout daemon is not running
+  details leaked). Exit 1 without diagnostics returns 503. Execution failures
+  and other command errors return 500 with details logged server-side.
 - **http-wake.service**: Now runs as an unprivileged dynamic user with
   only CAP_KILL, plus full systemd sandboxing (ProtectSystem=strict,
   PrivateTmp, PrivateDevices, syscall filter); Restart=on-failure with
   start-rate limiting
 - **touch-timeout.service**: Additional defense-in-depth directives
-  (ProtectHome, ProtectKernelTunables/Modules, RestrictAddressFamilies,
+  (ProtectHome, ProtectKernelModules, RestrictAddressFamilies,
   MemoryDenyWriteExecute, SystemCallFilter=@system-service)
 - **Build**: `-std=c11` (makes existing `_Static_assert` standard),
   hardened flags (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`,
