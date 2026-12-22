@@ -271,16 +271,16 @@ the HTTP helper if you need to restore those too.
 make rollback-list RPI=<IP_ADDRESS>
 ```
 
-**Rollback from 0.8.1 to 0.8.0 with one matching executable:**
+**Rollback from 0.8.2 to 0.8.1 with one matching executable:**
 ```bash
-make rollback RPI=<IP_ADDRESS> TO=0.8.0
+make rollback RPI=<IP_ADDRESS> TO=0.8.1
 ```
 
 **Manual rollback (on RPi):**
 ```bash
 ls -lh /usr/bin/touch-timeout*
 # Example for ARM64. Verify the exact file before switching.
-target=/usr/bin/touch-timeout-0.8.0-arm64
+target=/usr/bin/touch-timeout-0.8.1-arm64
 test -x "$target" && sudo ln -sf "$target" /usr/bin/touch-timeout &&
 sudo systemctl restart touch-timeout.service
 readlink /usr/bin/touch-timeout

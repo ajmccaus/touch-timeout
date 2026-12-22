@@ -1,0 +1,21 @@
+name: Linux regression tests
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and run unit tests
+        run: |
+          make
+          make test
+      - name: Check Linux integrations and signal handling
+        run: |
+          python3 tests/test_integration.py
+          python3 tests/test_signals.py
+          python3 tests/test_safeguards.py Safeguards.test_workflows

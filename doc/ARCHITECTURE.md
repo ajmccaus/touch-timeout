@@ -42,7 +42,8 @@ src/
     │  ┌──────────────┐  ┌──────────────┐  ┌─────────────────┐  │
     │  │ CLI Parsing  │  │  Device I/O  │  │   Event Loop    │  │
     │  │              │  │              │  │                 │  │
-    │  │ parse_args() │  │ find_*()     │  │ ppoll() on input │
+    │  │ parse_args() │  │ find_*()     │  │ ppoll()         │  │
+    │  │              │  │              │  │ ├─ signalfd     │  │
     │  │ usage()      │  │ open_*()     │  │ ├─ POLLIN: touch│  │
     │  │              │  │ set_bright() │  │ └─ timeout: dim │  │
     │  └──────────────┘  └──────────────┘  └─────────────────┘  │
@@ -81,19 +82,20 @@ src/
 
 The main loop uses blocking I/O for zero CPU idle:
 
-1. **Wait**: ppoll() blocks on input fd with timeout from state machine
+1. **Wait**: ppoll() waits for touchscreen input or signalfd with a timeout from the state machine
 2. **Touch event**: Drain events, notify state machine, apply brightness if changed
 3. **Timeout**: Notify state machine, apply brightness if changed
 4. **Signal**: SIGUSR1 wakes display; SIGTERM/SIGINT trigger graceful shutdown
 
-A shutdown signal clears `g_running`. A fatal wait error or `POLLERR`,
+A queued shutdown takes priority over wake. A fatal wait error or `POLLERR`,
 `POLLHUP` or `POLLNVAL` ends the loop with failure, avoiding a busy loop.
 Both paths attempt to restore brightness before closing the devices.
 
 **Key design choices:**
 - Single `ppoll()` with timeout (no timerfd)
-- `ppoll()` atomically restores the previous signal mask while waiting.
-  The loop checks the wake flag after every return, including ready input.
+- SIGUSR1, SIGTERM and SIGINT stay blocked. A nonblocking, close-on-exec
+  signalfd delivers them in the main loop. Concurrent touch and wake reset
+  the timer once. Fatal signal read errors use the same cleanup as input loss.
 - Pure state machine - caller owns time via `CLOCK_MONOTONIC`
 - Brightness caching - avoid redundant sysfs writes
 - SIGUSR1 wake support for external integration
@@ -105,6 +107,9 @@ See `make help` or Makefile for available targets. Key flags: `-std=c11 -D_GNU_S
 ## Test Infrastructure
 
 **Test executables:**
+- After `make`, run `python3 tests/test_signals.py` on Linux with Python 3.11+
+  and procfs. The tests inject signals and descriptor failures in a temporary
+  process with simulated devices. No physical screen is required.
 - `tests/test_state` - State machine and helper tests (48 tests via `make test`)
 - On Linux, run `make` then `python3 tests/test_integration.py` from the repository root. GCC builds a temporary daemon with redirected device paths. The tests check FIFO hangup, brightness restoration and mocked HTTP failures.
 

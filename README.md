@@ -1,7 +1,7 @@
 # touch-timeout
 Lightweight touchscreen backlight manager for Raspberry Pi 7" displays. Automatically dims and powers off the display during inactivity, instantly restoring on touch. Optimized for minimal Linux distributions like HifiBerry OS.
 
-**Version:** 0.8.1 | [CHANGELOG](CHANGELOG.md) | [ARCHITECTURE](doc/ARCHITECTURE.md)
+**Version:** 0.8.2 | [CHANGELOG](CHANGELOG.md) | [ARCHITECTURE](doc/ARCHITECTURE.md)
 
 ## Quick Start
 
@@ -101,6 +101,39 @@ Keep the README version and newest changelog entry in sync. Documentation
 and test changes alone can keep the existing version. After integrating
 the latest main branch, run `python3 scripts/check-version.py origin/main HEAD`
 to check committed changes locally.
+
+## Security and privacy checks
+
+Use the GitHub noreply address from your email settings for both Git author
+and committer. The PR workflow checks proposed commits individually, including
+changes later reverted, plus the PR title and description. It reports categories
+and commit IDs without printing matched values. Use documentation addresses
+such as `192.0.2.1` for examples. Loopback and the Docker gateway are allowed.
+
+With Git, Python 3 and Gitleaks 8.30.1 on PATH, run the checks before pushing:
+
+```sh
+python3 tests/test_privacy.py
+git fetch origin main
+python3 scripts/check-privacy.py FETCH_HEAD HEAD
+```
+
+Never post a detected value in a review. Revoke or rotate exposed credentials
+immediately. A later deletion leaves the original commit accessible. CI runs
+after a push, so it cannot prevent initial exposure.
+
+For local protection, install Gitleaks 8.30.1 on PATH and copy
+`scripts/pre-push` and `scripts/check-privacy.py` into your Git hooks directory
+(normally `.git/hooks`). Make the hook executable on Linux. Preserve any
+existing hook by chaining the checks. Refresh both copies after updates.
+Fetch the remote main branch before pushing a new branch. The hook checks
+new commits against the remote tip or, for new branches, against remote main.
+Hooks are local to a checkout and do not transfer when cloning.
+
+CI runs the C unit tests and Linux integration and signal tests on each PR.
+Dependabot monitors pinned GitHub Actions weekly. A separate weekly check
+flags a new Gitleaks release for review of its version and checksum.
+Keep compiled executables out of Git and attach them to releases with SHA256SUMS.
 
 ## Performance
 

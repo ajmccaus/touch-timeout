@@ -58,7 +58,7 @@
 # Version management (single source of truth)
 VERSION_MAJOR = 0
 VERSION_MINOR = 8
-VERSION_PATCH = 1
+VERSION_PATCH = 2
 VERSION = $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)
 
 CC = gcc
