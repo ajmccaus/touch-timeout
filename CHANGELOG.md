@@ -25,7 +25,7 @@ See [PROJECT-HISTORY.md](doc/PROJECT-HISTORY.md) for the full case study.
 
 ---
 
-## [Unreleased]
+## [0.8.1] - Unreleased
 
 Security hardening and event-loop modernization (from public-repo security review).
 

@@ -27,6 +27,7 @@
 #
 # TESTING:
 #   make test                               - Run unit tests (tests/test_state.c)
+#   python3 tests/test_integration.py       - Linux regression tests after make
 #   make coverage                           - Generate coverage report
 #
 # CLEANUP:
@@ -57,7 +58,7 @@
 # Version management (single source of truth)
 VERSION_MAJOR = 0
 VERSION_MINOR = 8
-VERSION_PATCH = 0
+VERSION_PATCH = 1
 VERSION = $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)
 
 CC = gcc

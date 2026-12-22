@@ -271,9 +271,9 @@ the HTTP helper if you need to restore those too.
 make rollback-list RPI=<IP_ADDRESS>
 ```
 
-**Rollback to a specific version:**
+**Rollback from 0.8.1 to 0.8.0 with one matching executable:**
 ```bash
-make rollback RPI=<IP_ADDRESS> TO=0.6.0
+make rollback RPI=<IP_ADDRESS> TO=0.8.0
 ```
 
 **Manual rollback (on RPi):**
