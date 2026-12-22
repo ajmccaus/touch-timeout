@@ -93,6 +93,15 @@ See [verification and HTTP errors](doc/INSTALLATION.md#verification) and
 If the input device disconnects, the daemon attempts to restore brightness and
 exits with failure. The supplied systemd unit retries after five seconds.
 
+## Pre-merge version check
+
+Pull requests that change the Makefile, daemon, systemd units, installer,
+deployment script or HTTP helper must increase the numeric Makefile version.
+Keep the README version and newest changelog entry in sync. Documentation
+and test changes alone can keep the existing version. After integrating
+the latest main branch, run `python3 scripts/check-version.py origin/main HEAD`
+to check committed changes locally.
+
 ## Performance
 
 Optimized for 24/7 embedded operation: zero CPU when idle, ~360 KB memory, zero SD card writes, instant touch response.

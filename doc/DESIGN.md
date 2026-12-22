@@ -1,5 +1,9 @@
 # touch-timeout v0.9 Design Specification (Delta)
 
+> **0.8.1 update** PR #15 ships the signal, disconnect and hardening fixes
+> before 0.9. The branch disposition in section 9 is historical. Apply the
+> planned 0.9 changes to the released code and retain the disconnect tests.
+
 Prescriptive spec for the v0.9.0 change set. Describes what to BUILD, as changes
 against the v0.8.0 baseline on `main` (commit 2ad5769). For how the code DOES
 work, see ARCHITECTURE.md (descriptive). After v0.9.0 ships, set Status to

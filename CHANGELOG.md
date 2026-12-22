@@ -25,7 +25,7 @@ See [PROJECT-HISTORY.md](doc/PROJECT-HISTORY.md) for the full case study.
 
 ---
 
-## [0.8.1] - Unreleased
+## [0.8.1] - 2026-12-22
 
 Security hardening and event-loop modernization (from public-repo security review).
 
@@ -38,6 +38,10 @@ Security hardening and event-loop modernization (from public-repo security revie
 - **Input disconnect**: On hangup, invalid descriptor or device error, attempt
   to restore brightness and exit with failure so systemd can retry.
 - **Regression tests**: Added Linux FIFO disconnect and HTTP error checks.
+
+### Added
+
+- Pull requests check the release version against the base branch, README and changelog.
 
 ### Changed
 
