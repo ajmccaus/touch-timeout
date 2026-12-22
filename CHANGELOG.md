@@ -25,6 +25,19 @@ See [PROJECT-HISTORY.md](doc/PROJECT-HISTORY.md) for the full case study.
 
 ---
 
+## [0.8.2] - Unreleased
+
+### Changed
+
+- Receive SIGUSR1, SIGTERM and SIGINT through Linux signalfd alongside
+  touchscreen input. Shutdown takes precedence over queued wake requests.
+  The HTTP helper, CLI, brightness settings and device discovery are unchanged.
+
+### Added
+
+- Linux regression tests for signal delivery, inherited masks, descriptor
+  failures, concurrent activity and clean shutdown from OFF.
+
 ## [0.8.1] - 2026-12-22
 
 Security hardening and event-loop modernization (from public-repo security review).

@@ -1,5 +1,11 @@
 # touch-timeout v0.9 Design Specification (Delta)
 
+> **Phase 1 moved to 0.8.2.** The standalone signal change retains ppoll,
+> receives SIGUSR1, SIGTERM and SIGINT via signalfd, and leaves SIGHUP
+> unchanged. Keep HTTP wake and the existing container configuration until
+> independent Linux and Pi checks pass. Sections describing a combined
+> signal and FIFO implementation do not apply to 0.8.2.
+
 > **0.8.1 update** PR #15 ships the signal, disconnect and hardening fixes
 > before 0.9. The branch disposition in section 9 is historical. Apply the
 > planned 0.9 changes to the released code and retain the disconnect tests.

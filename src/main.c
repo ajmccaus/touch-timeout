@@ -10,15 +10,14 @@
  *   - Zero writes when idle: Caches brightness to avoid redundant sysfs writes
  *   - No dynamic allocation: Fixed buffers with compile-time bounds checking
  *   - Monotonic time only: CLOCK_MONOTONIC for wraparound-safe timeouts
- *   - Block SIGTERM/SIGINT/SIGUSR1 between waits. ppoll() temporarily
- *     restores the previous mask. Check the wake flag after each return.
+ *   - Managed signals remain blocked and are consumed through signalfd.
  *
  * EVENT LOOP DESIGN:
- *   1. ppoll() blocks on /dev/input/eventX with timeout from state_get_timeout_sec()
+ *   1. ppoll() waits for touch or signals with timeout from state_get_timeout_sec()
  *   2. On POLLIN: drain_touch_events() → state_touch() → set_brightness() if changed
  *   3. On timeout: state_timeout() → set_brightness() if changed
  *   4. On SIGUSR1: state_touch() to wake display (external integration)
- *   5. On SIGTERM/SIGINT: g_running=false → cleanup → exit
+ *   5. On SIGTERM/SIGINT: cleanup → exit
  *   6. On POLLERR/POLLHUP/POLLNVAL or fatal wait error: restore brightness,
  *      exit with failure so systemd can restart and rediscover devices.
  *
@@ -33,6 +32,7 @@
  * TESTING:
  *   Unit tests: tests/test_state.c (state machine and daemon helpers)
  *   Linux regression tests: tests/test_integration.py (FIFO hangup and HTTP errors)
+ *   Signal tests: tests/test_signals.py (Linux signalfd and shutdown priority)
  *   Device tests: scripts/test-integration.sh (device deployment validation)
  *   This file is included by test_state.c with UNIT_TEST guard to test static functions
  *
@@ -69,6 +69,7 @@
 #include <getopt.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/signalfd.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -150,8 +151,6 @@ typedef struct {
 
 /* Global state */
 
-static volatile sig_atomic_t g_running = 1;
-static volatile sig_atomic_t g_wake_requested = 0;
 static bool g_verbose = false;
 
 /* Logging macros */
@@ -508,47 +507,44 @@ static bool drain_touch_events(int fd) {
 
 /* Signal handling */
 
-static void handle_signal(int sig) {
-    if (sig == SIGUSR1) {
-        g_wake_requested = 1;
-    } else {
-        g_running = 0;
-    }
-}
-
-/*
- * Register signal handlers for graceful shutdown and external wake.
- *
- * Block SIGTERM/SIGINT/SIGUSR1 outside ppoll() so a signal arriving
- * during event processing can remain pending until the next wait.
- * The pre-block mask is written to poll_mask for use with ppoll().
- *
- * Returns 0 on success, -1 on failure.
- */
-static int setup_signals(sigset_t *poll_mask) {
-    struct sigaction sa = {0};
-    sa.sa_handler = handle_signal;
-    sigemptyset(&sa.sa_mask);
-
-    if (sigaction(SIGTERM, &sa, NULL) < 0 ||
-        sigaction(SIGINT, &sa, NULL) < 0 ||
-        sigaction(SIGUSR1, &sa, NULL) < 0) {
-        log_err("sigaction failed: %s", strerror(errno));
-        return -1;
-    }
-
-    signal(SIGPIPE, SIG_IGN);
-
-    sigset_t block;
-    sigemptyset(&block);
-    sigaddset(&block, SIGTERM);
-    sigaddset(&block, SIGINT);
-    sigaddset(&block, SIGUSR1);
-    if (sigprocmask(SIG_BLOCK, &block, poll_mask) < 0) {
+static int open_signal_fd(void) {
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGTERM);
+    sigaddset(&mask, SIGINT);
+    sigaddset(&mask, SIGUSR1);
+    if (sigprocmask(SIG_BLOCK, &mask, NULL) < 0) {
         log_err("sigprocmask failed: %s", strerror(errno));
         return -1;
     }
-    return 0;
+    signal(SIGPIPE, SIG_IGN);
+    int fd = signalfd(-1, &mask, SFD_NONBLOCK | SFD_CLOEXEC);
+    if (fd < 0)
+        log_err("signalfd failed: %s", strerror(errno));
+    return fd;
+}
+
+/* Drain pending wakes so a queued shutdown wins before applying brightness. */
+enum signal_event { SIGNAL_NONE, SIGNAL_WAKE, SIGNAL_STOP, SIGNAL_ERROR };
+
+static enum signal_event read_signals(int fd) {
+    enum signal_event event = SIGNAL_NONE;
+    for (;;) {
+        struct signalfd_siginfo info;
+        ssize_t n = read(fd, &info, sizeof(info));
+        if (n == -1 && errno == EINTR)
+            continue;
+        if (n == -1 && errno == EAGAIN)
+            return event;
+        if (n != sizeof(info)) {
+            log_err("signalfd read failed: %s", n < 0 ? strerror(errno) : "short record");
+            return SIGNAL_ERROR;
+        }
+        if (info.ssi_signo == SIGTERM || info.ssi_signo == SIGINT)
+            return SIGNAL_STOP;
+        if (info.ssi_signo == SIGUSR1)
+            event = SIGNAL_WAKE;
+    }
 }
 
 #ifndef UNIT_TEST
@@ -612,16 +608,15 @@ int main(int argc, char *argv[]) {
     state_init(&state, cfg.brightness, dim_bright, dim_sec, off_sec);
     state_touch(&state, now_sec());
 
-    /* Set initial brightness */
+    int signal_fd = open_signal_fd();
+    if (signal_fd < 0)
+        goto cleanup_all;
+
     if (set_brightness(bl_fd, cfg.brightness) < 0) {
         log_err("Cannot set initial brightness - check permissions");
+        close(signal_fd);
         goto cleanup_all;
     }
-
-    /* Register signal handlers */
-    sigset_t poll_mask;
-    if (setup_signals(&poll_mask) < 0)
-        goto cleanup_all;
 
     /* Daemon ready */
     sd_notify(0, "READY=1");
@@ -633,9 +628,13 @@ int main(int argc, char *argv[]) {
     /* Event loop - block on input, wake on touch or timeout */
     int cached_brightness = cfg.brightness;
     int exit_status = EXIT_SUCCESS;
-    struct pollfd pfd = { .fd = input_fd, .events = POLLIN };
+    struct pollfd fds[] = {
+        { .fd = input_fd, .events = POLLIN },
+        { .fd = signal_fd, .events = POLLIN },
+    };
+    const short errors = POLLERR | POLLHUP | POLLNVAL;
 
-    while (g_running) {
+    for (;;) {
         uint32_t now = now_sec();
         int timeout_sec = state_get_timeout_sec(&state, now);
         struct timespec poll_timeout;
@@ -646,37 +645,34 @@ int main(int argc, char *argv[]) {
             timeout_p = &poll_timeout;
         }
 
-        /* ppoll atomically unblocks signals while waiting (see setup_signals) */
-        int ret = ppoll(&pfd, 1, timeout_p, &poll_mask);
-        int poll_errno = errno;
-
-        /*
-         * Handle external wake (SIGUSR1) on every return path: a caught
-         * signal may coincide with a ready fd, in which case ppoll()
-         * returns the fd count rather than EINTR.
-         */
-        if (g_wake_requested) {
-            g_wake_requested = 0;
-            int wake_bright = state_touch(&state, now_sec());
-            if (wake_bright >= 0 && wake_bright != cached_brightness) {
-                if (set_brightness(bl_fd, wake_bright) == 0) {
-                    cached_brightness = wake_bright;
-                    log_verbose("SIGUSR1 -> FULL (brightness %d)", wake_bright);
-                }
-            }
-        }
-
+        int ret = ppoll(fds, 2, timeout_p, NULL);
         if (ret < 0) {
-            if (poll_errno == EINTR)
+            if (errno == EINTR)
                 continue;
-            log_err("poll() failed: %s", strerror(poll_errno));
+            log_err("ppoll failed: %s", strerror(errno));
             exit_status = EXIT_FAILURE;
             break;
         }
 
+        enum signal_event event = SIGNAL_NONE;
+        if (fds[1].revents & errors) {
+            log_err("Signal descriptor unavailable (revents=0x%x)", (unsigned)fds[1].revents);
+            exit_status = EXIT_FAILURE;
+            break;
+        }
+        if (fds[1].revents & POLLIN) {
+            event = read_signals(signal_fd);
+            if (event == SIGNAL_STOP)
+                break;
+            if (event == SIGNAL_ERROR) {
+                exit_status = EXIT_FAILURE;
+                break;
+            }
+        }
+
         /* Persistent errors keep ppoll ready. Let systemd reopen the device. */
-        if (ret > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
-            log_err("Input device unavailable (revents=0x%x)", (unsigned)pfd.revents);
+        if (fds[0].revents & errors) {
+            log_err("Input device unavailable (revents=0x%x)", (unsigned)fds[0].revents);
             exit_status = EXIT_FAILURE;
             break;
         }
@@ -684,13 +680,12 @@ int main(int argc, char *argv[]) {
         now = now_sec();
         int new_bright = STATE_NO_CHANGE;
 
-        if (ret > 0 && (pfd.revents & POLLIN)) {
-            /* Touch event - wake display */
-            if (drain_touch_events(input_fd)) {
-                new_bright = state_touch(&state, now);
-                if (new_bright >= 0)
-                    log_verbose("Touch -> FULL (brightness %d)", new_bright);
-            }
+        bool touched = (fds[0].revents & POLLIN) && drain_touch_events(input_fd);
+        if (touched || event == SIGNAL_WAKE) {
+            new_bright = state_touch(&state, now);
+            if (new_bright >= 0)
+                log_verbose("%s -> FULL (brightness %d)",
+                            event == SIGNAL_WAKE ? "SIGUSR1" : "Touch", new_bright);
         } else if (ret == 0) {
             /* Timeout - advance state machine */
             new_bright = state_timeout(&state, now);
@@ -714,6 +709,7 @@ int main(int argc, char *argv[]) {
         log_warn("Could not restore brightness on shutdown");
     }
     sd_notify(0, "STOPPING=1");
+    close(signal_fd);
     close(input_fd);
     close(bl_fd);
     return exit_status;
