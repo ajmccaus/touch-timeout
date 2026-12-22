@@ -25,6 +25,42 @@ See [PROJECT-HISTORY.md](doc/PROJECT-HISTORY.md) for the full case study.
 
 ---
 
+## [0.8.1] - 2026-12-22
+
+Security hardening and event-loop modernization (from public-repo security review).
+
+### Fixed
+
+- **Lost SIGUSR1 wake race**: Signals arriving while the event loop was
+  processing (not blocked in poll) were deferred until the next timeout.
+  The loop now switches signal masks atomically with `ppoll()` and checks
+  the wake flag after every return.
+- **Input disconnect**: On hangup, invalid descriptor or device error, attempt
+  to restore brightness and exit with failure so systemd can retry.
+- **Regression tests**: Added Linux FIFO disconnect and HTTP error checks.
+
+### Added
+
+- Pull requests check the release version against the base branch, README and changelog.
+
+### Changed
+
+- **http-wake.py**: Generic client-facing error responses (no internal
+  details leaked). Exit 1 without diagnostics returns 503. Execution failures
+  and other command errors return 500 with details logged server-side.
+- **http-wake.service**: Now runs as an unprivileged dynamic user with
+  only CAP_KILL, plus full systemd sandboxing (ProtectSystem=strict,
+  PrivateTmp, PrivateDevices, syscall filter); Restart=on-failure with
+  start-rate limiting
+- **touch-timeout.service**: Additional defense-in-depth directives
+  (ProtectHome, ProtectKernelModules, RestrictAddressFamilies,
+  MemoryDenyWriteExecute, SystemCallFilter=@system-service)
+- **Build**: `-std=c11` (makes existing `_Static_assert` standard),
+  hardened flags (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`,
+  `-Wformat=2`) shared across native and cross builds
+
+---
+
 ## [0.8.0] - 2025-12-21
 
 Device auto-detection and documentation improvements.

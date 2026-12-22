@@ -42,7 +42,7 @@ src/
     │  ┌──────────────┐  ┌──────────────┐  ┌─────────────────┐  │
     │  │ CLI Parsing  │  │  Device I/O  │  │   Event Loop    │  │
     │  │              │  │              │  │                 │  │
-    │  │ parse_args() │  │ find_*()     │  │ poll() on input │
+    │  │ parse_args() │  │ find_*()     │  │ ppoll() on input │
     │  │ usage()      │  │ open_*()     │  │ ├─ POLLIN: touch│  │
     │  │              │  │ set_bright() │  │ └─ timeout: dim │  │
     │  └──────────────┘  └──────────────┘  └─────────────────┘  │
@@ -81,27 +81,32 @@ src/
 
 The main loop uses blocking I/O for zero CPU idle:
 
-1. **Wait**: poll() blocks on input fd with timeout from state machine
+1. **Wait**: ppoll() blocks on input fd with timeout from state machine
 2. **Touch event**: Drain events, notify state machine, apply brightness if changed
 3. **Timeout**: Notify state machine, apply brightness if changed
 4. **Signal**: SIGUSR1 wakes display; SIGTERM/SIGINT trigger graceful shutdown
 
-Loop exits when `g_running` becomes false (signal received).
+A shutdown signal clears `g_running`. A fatal wait error or `POLLERR`,
+`POLLHUP` or `POLLNVAL` ends the loop with failure, avoiding a busy loop.
+Both paths attempt to restore brightness before closing the devices.
 
 **Key design choices:**
-- Single `poll()` with timeout (no timerfd)
+- Single `ppoll()` with timeout (no timerfd)
+- `ppoll()` atomically restores the previous signal mask while waiting.
+  The loop checks the wake flag after every return, including ready input.
 - Pure state machine - caller owns time via `CLOCK_MONOTONIC`
 - Brightness caching - avoid redundant sysfs writes
 - SIGUSR1 wake support for external integration
 
 ## Build System
 
-See `make help` or Makefile for available targets. Key flags: `-std=c99 -D_GNU_SOURCE -Wall -Wextra`
+See `make help` or Makefile for available targets. Key flags: `-std=c11 -D_GNU_SOURCE -Wall -Wextra -Wformat=2 -fstack-protector-strong -D_FORTIFY_SOURCE=2`
 
 ## Test Infrastructure
 
 **Test executables:**
-- `tests/test_state` - State machine tests (48 tests)
+- `tests/test_state` - State machine and helper tests (48 tests via `make test`)
+- On Linux, run `make` then `python3 tests/test_integration.py` from the repository root. GCC builds a temporary daemon with redirected device paths. The tests check FIFO hangup, brightness restoration and mocked HTTP failures.
 
 **Testing approach:**
 - Pure state machine = no mocking needed
@@ -113,7 +118,9 @@ See `make help` or Makefile for available targets. Key flags: `-std=c99 -D_GNU_S
 **Service file:** `systemd/touch-timeout.service`
 
 - `Type=simple` - Compatible with minimal systems
-- `Restart=on-failure` - Auto-restart on crashes
+- `Restart=on-failure` - Retry after five seconds on failure, including input loss
+- The daemon leaves ProtectKernelTunables disabled to keep sysfs brightness writable.
+- The optional HTTP unit uses DynamicUser, CAP_KILL and a syscall filter.
 
 **Optional features** (requires libsystemd at build time):
 - `sd_notify()` for startup confirmation

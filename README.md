@@ -1,7 +1,7 @@
 # touch-timeout
 Lightweight touchscreen backlight manager for Raspberry Pi 7" displays. Automatically dims and powers off the display during inactivity, instantly restoring on touch. Optimized for minimal Linux distributions like HifiBerry OS.
 
-**Version:** 0.8.0 | [CHANGELOG](CHANGELOG.md) | [ARCHITECTURE](doc/ARCHITECTURE.md)
+**Version:** 0.8.1 | [CHANGELOG](CHANGELOG.md) | [ARCHITECTURE](doc/ARCHITECTURE.md)
 
 ## Quick Start
 
@@ -31,7 +31,7 @@ make && sudo make install
 
 - **Works out-of-box** - auto-detects devices, sensible defaults, no configuration required
 - **Configurable via CLI** - all options available as command-line arguments
-- **Power efficient** - zero CPU when idle (poll-based, no polling loops)
+- **Power efficient** - zero CPU when idle (blocking ppoll())
 - **External wake support** - HTTP endpoint or direct signal for audio/automation integration
 - **Hardware-aware** - respects display max brightness, prevents flicker
 - Systemd integration with graceful shutdown
@@ -78,7 +78,7 @@ ExecStart=/usr/bin/touch-timeout -b 200 -t 600
 For containerized services or external systems to wake the display:
 
 ```bash
-# Option 1: HTTP endpoint (recommended for containers)
+# Option 1: Loopback HTTP endpoint (containers need host networking)
 sudo scripts/install-http-wake.sh
 # Then integrate: curl -sS -X POST http://127.0.0.1:8765/wake
 
@@ -86,7 +86,21 @@ sudo scripts/install-http-wake.sh
 pkill -USR1 touch-timeout
 ```
 
-See `scripts/http-wake.py` for integration examples (shairport-sync).
+A 200 response confirms signal delivery. Check the actual backlight to verify wake.
+See [verification and HTTP errors](doc/INSTALLATION.md#verification) and
+[shairport-sync integration](scripts/http-wake.py).
+
+If the input device disconnects, the daemon attempts to restore brightness and
+exits with failure. The supplied systemd unit retries after five seconds.
+
+## Pre-merge version check
+
+Pull requests that change the Makefile, daemon, systemd units, installer,
+deployment script or HTTP helper must increase the numeric Makefile version.
+Keep the README version and newest changelog entry in sync. Documentation
+and test changes alone can keep the existing version. After integrating
+the latest main branch, run `python3 scripts/check-version.py origin/main HEAD`
+to check committed changes locally.
 
 ## Performance
 

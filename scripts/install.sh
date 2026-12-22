@@ -19,10 +19,12 @@
 #   7. Reload systemd, enable service, start service
 #
 # VERSIONING:
-#   Keeps multiple versions installed for rollback:
+#   Distinct versions coexist for symlink rollback. Installing the same
+#   version and architecture again replaces that executable.
 #   /usr/bin/touch-timeout-0.7.0-arm64
 #   /usr/bin/touch-timeout-0.8.0-arm64
-#   /usr/bin/touch-timeout → touch-timeout-0.8.0-arm64 (symlink)
+#   /usr/bin/touch-timeout-0.8.1-arm64
+#   /usr/bin/touch-timeout → touch-timeout-0.8.1-arm64 (symlink)
 #
 # ENVIRONMENT VARIABLES:
 #   QUIET_MODE=0   - Enable verbose output (default: 1 for minimal SD writes)

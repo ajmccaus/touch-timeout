@@ -11,7 +11,7 @@
 #   Standard tools only: ps, awk, ls, sleep, date (no external packages)
 #
 # TARGETS (from README.md):
-#   - CPU: ~0% average (idle blocking with poll())
+#   - CPU: ~0% average (idle blocking with ppoll())
 #   - Memory: <0.5 MB RSS (static binary, no allocation)
 #   - SD writes: 0 bytes (no logging to disk during operation)
 #   - FD delta: 0 (no file descriptor leaks)
