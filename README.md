@@ -102,6 +102,26 @@ and test changes alone can keep the existing version. After integrating
 the latest main branch, run `python3 scripts/check-version.py origin/main HEAD`
 to check committed changes locally.
 
+## Security and privacy checks
+
+Use the GitHub noreply address from your email settings for both Git author
+and committer. The PR workflow checks proposed commits individually, including
+changes later reverted, plus the PR title and description. It reports categories
+and commit IDs without printing matched values. Use documentation addresses
+such as `192.0.2.1` for examples. Loopback and the Docker gateway are allowed.
+
+With Git, Python 3 and Gitleaks 8.30.1 on PATH, run the checks before pushing:
+
+```sh
+python3 tests/test_privacy.py
+git fetch origin main
+python3 scripts/check-privacy.py FETCH_HEAD HEAD
+```
+
+Never post a detected value in a review. Revoke or rotate exposed credentials
+immediately. A later deletion leaves the original commit accessible. CI runs
+after a push, so it cannot prevent initial exposure.
+
 ## Performance
 
 Optimized for 24/7 embedded operation: zero CPU when idle, ~360 KB memory, zero SD card writes, instant touch response.
