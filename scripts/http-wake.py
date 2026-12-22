@@ -50,16 +50,21 @@ class WakeHandler(BaseHTTPRequestHandler):
             self._respond(404, b"Not found. Use POST /wake\n")
             return
 
-        result = subprocess.run(
-            ["pkill", "-USR1", "touch-timeout"],
-            capture_output=True
-        )
+        try:
+            result = subprocess.run(
+                ["pkill", "-USR1", "touch-timeout"],
+                capture_output=True
+            )
+        except OSError as exc:
+            print(f"Cannot execute pkill: {exc}", file=sys.stderr)
+            self._respond(500, b"Failed to send wake signal\n")
+            return
         if result.returncode == 0:
             print(f"wake request from {self.client_address[0]}", file=sys.stderr)
             self._respond(200, b"Display wake signal sent\n")
-        elif result.returncode == 1:
-            # pkill exit 1: no matching process
-            print("wake request failed: touch-timeout not running", file=sys.stderr)
+        elif result.returncode == 1 and not result.stderr.strip():
+            # No match or no process could be signalled without a diagnostic.
+            print("wake request failed: no process signalled", file=sys.stderr)
             self._respond(503, b"Wake daemon not available\n")
         else:
             # Log details server-side only; keep the client response generic

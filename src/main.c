@@ -630,6 +630,7 @@ int main(int argc, char *argv[]) {
 
     /* Event loop - block on input, wake on touch or timeout */
     int cached_brightness = cfg.brightness;
+    int exit_status = EXIT_SUCCESS;
     struct pollfd pfd = { .fd = input_fd, .events = POLLIN };
 
     while (g_running) {
@@ -667,6 +668,14 @@ int main(int argc, char *argv[]) {
             if (poll_errno == EINTR)
                 continue;
             log_err("poll() failed: %s", strerror(poll_errno));
+            exit_status = EXIT_FAILURE;
+            break;
+        }
+
+        /* Persistent errors keep ppoll ready. Let systemd reopen the device. */
+        if (ret > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            log_err("Input device unavailable (revents=0x%x)", (unsigned)pfd.revents);
+            exit_status = EXIT_FAILURE;
             break;
         }
 
@@ -705,7 +714,7 @@ int main(int argc, char *argv[]) {
     sd_notify(0, "STOPPING=1");
     close(input_fd);
     close(bl_fd);
-    return EXIT_SUCCESS;
+    return exit_status;
 
 cleanup_all:
     close(input_fd);
