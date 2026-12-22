@@ -122,6 +122,19 @@ Never post a detected value in a review. Revoke or rotate exposed credentials
 immediately. A later deletion leaves the original commit accessible. CI runs
 after a push, so it cannot prevent initial exposure.
 
+For local protection, install Gitleaks 8.30.1 on PATH and copy
+`scripts/pre-push` and `scripts/check-privacy.py` into your Git hooks directory
+(normally `.git/hooks`). Make the hook executable on Linux. Preserve any
+existing hook by chaining the checks. Refresh both copies after updates.
+Fetch the remote main branch before pushing a new branch. The hook checks
+new commits against the remote tip or, for new branches, against remote main.
+Hooks are local to a checkout and do not transfer when cloning.
+
+CI runs the C unit tests and Linux integration and signal tests on each PR.
+Dependabot monitors pinned GitHub Actions weekly. A separate weekly check
+flags a new Gitleaks release for review of its version and checksum.
+Keep compiled executables out of Git and attach them to releases with SHA256SUMS.
+
 ## Performance
 
 Optimized for 24/7 embedded operation: zero CPU when idle, ~360 KB memory, zero SD card writes, instant touch response.

@@ -23,6 +23,8 @@ jobs:
           tar -xzf scanner.tar.gz gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Test detection and redaction
-        run: python3 tests/test_privacy.py
+        run: |
+          python3 tests/test_privacy.py
+          python3 tests/test_safeguards.py
       - name: Check PR description and all proposed commits
         run: python3 scripts/check-privacy.py HEAD^1 HEAD^2 "$GITHUB_EVENT_PATH"

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Install with check-privacy.py in .git/hooks. Keep scanner tools outside the checkout.
+set -eu
+hooks=$(dirname "$0")
+PATH="$hooks/tools:$PATH"
+export PATH
+case "$(uname -s)" in
+    MINGW*|MSYS*) python=python ;;
+    *) python=python3 ;;
+esac
+while read -r local_ref head remote_ref base; do
+    case "$head" in *[!0]*) ;; *) continue ;; esac
+    case "$base" in
+        *[!0]*) ;;
+        *) base="refs/remotes/$1/main" ;;
+    esac
+    if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+        echo "Missing comparison commit. Fetch the remote branch and main first." >&2
+        exit 1
+    fi
+    "$python" "$hooks/check-privacy.py" "$base" "$head" </dev/null
+done

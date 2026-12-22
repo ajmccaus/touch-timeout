@@ -1,0 +1,21 @@
+name: Check for Gitleaks updates
+on:
+  schedule:
+    - cron: '23 7 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Alert when the verified scanner pin needs review
+        run: |
+          latest=$(curl -fsSL --retry 3 https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -er .tag_name)
+          grep -Fq "/download/$latest/" .github/workflows/privacy.yml || {
+            echo "::error::Review the latest Gitleaks release and update the version and checksum together."
+            exit 1
+          }
