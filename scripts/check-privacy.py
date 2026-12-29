@@ -12,7 +12,8 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-NOREPLY = re.compile(r"[\w+-]+@users\.noreply\.github\.com|noreply@github\.com", re.I)
+# GitHub's own addresses, with those of its bots: Dependabot signs off as support@github.com.
+NOREPLY = re.compile(r"[\w+-]+(?:\[bot\])?@users\.noreply\.github\.com|(?:noreply|support)@github\.com", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}", re.I)
 NETWORKS = [ipaddress.ip_network(n) for n in
             ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]

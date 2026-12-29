@@ -43,6 +43,15 @@ class Privacy(unittest.TestCase):
             git("commit", "-qm", "safe")
             clean = check("HEAD^")
             self.assertEqual(clean.returncode, 0, clean.stderr)
+            # Dependabot's own address and sign-off are public; they are nobody's personal email.
+            person = env["GIT_AUTHOR_EMAIL"]
+            env["GIT_AUTHOR_EMAIL"] = "49699333+dependabot[bot]@users.noreply.github.com"
+            git("commit", "-qm", "Bump\n\nSigned-off-by: dependabot[bot] <support@github.com>", "--allow-empty")
+            bot = check("HEAD^")
+            self.assertEqual(bot.returncode, 0, bot.stdout + bot.stderr)
+            env["GIT_AUTHOR_EMAIL"] = person
+            git("commit", "-qm", "Bump\n\nSigned-off-by: dependabot[bot] <support" + "@github.com.example.org>", "--allow-empty")
+            self.assertIn("personal email", check("HEAD^").stdout)
             event = root / "event.json"
             host = "fd12" + ":3456::1"
             event.write_text(json.dumps({"pull_request": {"title": "Review", "body": host}}))
