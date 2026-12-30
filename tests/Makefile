@@ -23,7 +23,7 @@ state_test.o: $(SRC_DIR)/state.c
 
 # Link test executable (main.c included via #include in test_state.c)
 test_state: version test_state.c state_test.o
-	$(CC) $(CFLAGS) $(COVERAGE_CFLAGS) -o $@ test_state.c state_test.o $(LDFLAGS)
+	$(CC) $(CFLAGS) $(COVERAGE_CFLAGS) -Wno-unused-function -o $@ test_state.c state_test.o $(LDFLAGS)
 
 # Run tests
 test: test_state

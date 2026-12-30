@@ -25,7 +25,7 @@ See [PROJECT-HISTORY.md](doc/PROJECT-HISTORY.md) for the full case study.
 
 ---
 
-## [0.8.2] - Unreleased
+## [0.8.2] - 2026-12-22
 
 ### Changed
 
